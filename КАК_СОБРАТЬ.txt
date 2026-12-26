@@ -3,7 +3,7 @@
 3. Windows:  gradlew.bat build
    Linux/Mac: ./gradlew build
    Первый раз идёт долго и нужен интернет.
-4. Готовый мод: build/libs/mutants-forge-1.20.1-1.0.0.jar
+4. Готовый мод: build/libs/mutants-forge-1.20.1-2.0.0.jar
 5. Положи его в папку mods вместе с GeckoLib для Forge 1.20.1 (версия 4.4 или новее).
 
 Если сборка упала, пришли мне весь текст ошибки.

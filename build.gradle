@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.mutants'
-version = '1.0.0'
+version = '2.0.0'
 base { archivesName = 'mutants-forge-1.20.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 

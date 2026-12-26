@@ -28,10 +28,10 @@ public class MutantsMod {
 
     public static final RegistryObject<EntityType<MutantEntity>> MUTANT = ENTITIES.register("mutant",
             () -> EntityType.Builder.of(MutantEntity::new, MobCategory.MONSTER)
-                    .sized(0.8F, 2.4F).clientTrackingRange(10).build(ID + ":mutant"));
+                    .sized(0.6F, 1.95F).clientTrackingRange(10).build(ID + ":mutant"));
 
     public static final RegistryObject<Item> SPAWN_EGG = ITEMS.register("mutant_spawn_egg",
-            () -> new ForgeSpawnEggItem(MUTANT, 0x8A7558, 0x692F28, new Item.Properties()));
+            () -> new ForgeSpawnEggItem(MUTANT, 0x94988F, 0x701614, new Item.Properties()));
 
     public MutantsMod() {
         IEventBus bus = FMLJavaModLoadingContext.get().getModEventBus();
