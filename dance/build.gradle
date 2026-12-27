@@ -3,7 +3,7 @@ plugins {
 }
 
 group = 'dev.mutantsdance'
-version = '1.0.0'
+version = '1.1.0'
 base { archivesName = 'mutants-dance-forge-1.20.1' }
 java.toolchain.languageVersion = JavaLanguageVersion.of(17)
 
@@ -16,7 +16,18 @@ minecraft {
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
             mods { mutantsdance { source sourceSets.main } }
         }
+        gameTestServer {
+            workingDirectory project.file('run')
+            property 'forge.enabledGameTestNamespaces', 'mutantsdance'
+            mods { mutantsdance { source sourceSets.main } }
+        }
     }
+}
+
+// in-game tests are only compiled with -Pgametest, they are not part of the released jar
+if (project.hasProperty('gametest')) {
+    sourceSets.main.java.srcDir 'gametest/java'
+    sourceSets.main.resources.srcDir 'gametest/resources'
 }
 
 repositories {
