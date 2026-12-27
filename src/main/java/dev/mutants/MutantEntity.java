@@ -113,9 +113,11 @@ public class MutantEntity extends Monster implements GeoEntity {
             protected AABB getTargetSearchArea(double distance) {
                 return getBoundingBox().inflate(distance, distance, distance); // also players high up
             }
-        }.setUnseenMemoryTicks(600));
-        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true)); // villagers, traders
-        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
+        }.setUnseenMemoryTicks(1200)); // a long climb keeps the player in mind
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true)
+                .setUnseenMemoryTicks(1200)); // villagers, traders
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true)
+                .setUnseenMemoryTicks(1200));
     }
 
     @Override
@@ -303,6 +305,11 @@ public class MutantEntity extends Monster implements GeoEntity {
         Direction way = climbTicks > 0 ? climbWay
                 : ledge != null ? Direction.getNearest(ledge.getX() + 0.5D - getX(), 0.0D, ledge.getZ() + 0.5D - getZ())
                 : Direction.getNearest(target.getX() - getX(), 0.0D, target.getZ() - getZ());
+
+        if (climbTicks > 0 && getY() > target.getY() + 4.0D) {
+            stopClimbing(); // already well above the enemy: this is the wrong wall
+            return;
+        }
 
         if (overhang != 0) {
             passOverhang();

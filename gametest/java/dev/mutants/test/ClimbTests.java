@@ -18,18 +18,18 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @PrefixGameTestTemplate(false)
 public class ClimbTests {
     private static void tower(GameTestHelper helper, int height, int cornice) {
-        for (int x = 0; x < 16; x++) {
-            for (int z = 0; z < 16; z++) helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
+        for (int x = 0; x < 32; x++) {
+            for (int z = 0; z < 32; z++) helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
         }
         for (int y = 2; y < 2 + height; y++) {
             int extra = y == 1 + height ? cornice : 0; // the roof sticks out
-            for (int x = 6 - extra; x <= 10 + extra; x++) {
-                for (int z = 9 - extra; z <= 12 + extra; z++) helper.setBlock(new BlockPos(x, y, z), Blocks.STONE_BRICKS);
+            for (int x = 14 - extra; x <= 18 + extra; x++) {
+                for (int z = 17 - extra; z <= 20 + extra; z++) helper.setBlock(new BlockPos(x, y, z), Blocks.STONE_BRICKS);
             }
         }
-        Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(8, 2 + height, 10));
+        Villager villager = helper.spawn(EntityType.VILLAGER, new BlockPos(16, 2 + height, 18));
         villager.setNoAi(true);
-        MutantEntity mutant = helper.spawn(MutantsMod.MUTANT.get(), new BlockPos(8, 2, 3));
+        MutantEntity mutant = helper.spawn(MutantsMod.MUTANT.get(), new BlockPos(16, 2, 11));
         mutant.setTarget(villager);
         villager.setInvulnerable(false);
         villager.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0D);
@@ -45,7 +45,7 @@ public class ClimbTests {
                     + " hit=" + mutant.horizontalCollision + " own=" + (mutant.getTarget() == villager)
                     + " path=" + (path == null ? "none" : path.canReach() + " " + path.getNextNodeIndex() + "/" + path.getNodeCount()));
         });
-        int roof = helper.absolutePos(new BlockPos(8, 2 + height, 10)).getY();
+        int roof = helper.absolutePos(new BlockPos(16, 2 + height, 18)).getY();
         helper.succeedWhen(() -> {
             if (mutant.getY() < roof - 0.1D || !mutant.onGround()) {
                 throw new GameTestAssertException("height " + height + " cornice " + cornice + ": mutant at "
@@ -71,4 +71,10 @@ public class ClimbTests {
 
     @GameTest(template = "climb", batch = "cornice2", timeoutTicks = 900)
     public static void cornice2(GameTestHelper helper) { tower(helper, 12, 2); }
+
+    @GameTest(template = "climb", batch = "wall56", timeoutTicks = 1200)
+    public static void wall56(GameTestHelper helper) { tower(helper, 56, 0); }
+
+    @GameTest(template = "climb", batch = "cornice3", timeoutTicks = 900)
+    public static void cornice3(GameTestHelper helper) { tower(helper, 20, 3); }
 }

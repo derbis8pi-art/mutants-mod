@@ -14,7 +14,9 @@ import net.minecraft.world.phys.shapes.VoxelShape;
 /** Walking, crawling through 1-block gaps and climbing walls are all part of one route. */
 public class CrawlNodeEvaluator extends WalkNodeEvaluator {
     /** Higher walls are not planned as a route, the mutant just climbs them when it gets there. */
-    private static final int MAX_LEDGE = 24;
+    private static final int MAX_LEDGE = 128;
+    /** How far a roof edge or balcony may stick out. */
+    private static final int MAX_OVERHANG = 3;
     private final BlockPos.MutableBlockPos cursor = new BlockPos.MutableBlockPos();
 
     @Override
@@ -32,14 +34,21 @@ public class CrawlNodeEvaluator extends WalkNodeEvaluator {
             // there has to be a wall to climb, starting at the feet
             if (passable(x, node.y, z)) continue;
             if (!passable(node.x, node.y + 1, node.z)) continue;
+            int out_ = 0; // how far the climber had to lean out so far
             for (int height = 2; height <= MAX_LEDGE && count < out.length; height++) {
-                // nothing may hang over the climber: an overhang blocks the way up
-                if (!passable(node.x, node.y + height, node.z)) break;
-                if (passable(x, node.y + height, z) && !passable(x, node.y + height - 1, z)) {
-                    Node ledge = getNode(x, node.y + height, z);
+                // something hangs over the climber: look for a way out around its edge
+                while (out_ <= MAX_OVERHANG && !passable(node.x - side.getStepX() * out_, node.y + height,
+                        node.z - side.getStepZ() * out_)) {
+                    out_++;
+                }
+                if (out_ > MAX_OVERHANG) break;
+                int lx = x - side.getStepX() * out_;
+                int lz = z - side.getStepZ() * out_;
+                if (passable(lx, node.y + height, lz) && !passable(lx, node.y + height - 1, lz)) {
+                    Node ledge = getNode(lx, node.y + height, lz);
                     if (!ledge.closed) {
                         ledge.type = BlockPathTypes.WALKABLE;
-                        ledge.costMalus = Math.max(ledge.costMalus, height * 0.5F);
+                        ledge.costMalus = Math.max(ledge.costMalus, height * 0.25F);
                         out[count++] = ledge;
                     }
                     break;

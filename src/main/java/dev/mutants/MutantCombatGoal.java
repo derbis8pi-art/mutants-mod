@@ -80,7 +80,7 @@ public class MutantCombatGoal extends Goal {
             } else if (mutant.isOnAllFours() && !mutant.isCrawling() && distance > 3.5D && distance < 7.0D
                     && mutant.onGround() && mutant.hasLineOfSight(target) && mutant.safeToward(target)) {
                 attack(Action.POUNCE);
-            } else if (!mutant.isOnAllFours() && !mutant.isCrawling() && chaseTicks > 100 && distance > 4.0D
+            } else if (!mutant.isOnAllFours() && !mutant.isCrawling() && !mutant.isClimbing() && chaseTicks > 100 && distance > 4.0D
                     && mutant.onGround()) {
                 mutant.startAction(Action.FALL);
             }
