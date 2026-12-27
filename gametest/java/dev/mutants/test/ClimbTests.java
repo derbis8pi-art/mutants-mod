@@ -36,7 +36,12 @@ public class ClimbTests {
         villager.setHealth(1000.0F);
         BlockPos origin = helper.absolutePos(BlockPos.ZERO);
         int[] ticks = {0};
+        int[] high = {0};
         helper.onEachTick(() -> {
+            if (!mutant.isRemoved() && mutant.getY() > helper.absolutePos(BlockPos.ZERO).getY() + height + 0.5D && high[0]++ < 60) {
+                System.out.println("HIGH " + height + "/" + cornice + " y=" + (mutant.getY() - helper.absolutePos(BlockPos.ZERO).getY())
+                        + " z=" + (mutant.getZ() - helper.absolutePos(BlockPos.ZERO).getZ()) + " hit=" + mutant.horizontalCollision + " " + mutant.debugState());
+            }
             if (ticks[0]++ % 20 != 0 || ticks[0] > 600) return;
             var path = mutant.getNavigation().getPath();
             System.out.println("TRACE " + height + "/" + cornice + " t=" + ticks[0] + " rel="
