@@ -35,6 +35,7 @@ public class MutantsMod {
     public static final RegistryObject<SoundEvent> ATTACK = sound("attack");
     public static final RegistryObject<SoundEvent> HURT = sound("hurt");
     public static final RegistryObject<SoundEvent> DEATH = sound("death");
+    public static final RegistryObject<SoundEvent> DANCE = sound("dance");
 
     private static RegistryObject<SoundEvent> sound(String name) {
         String path = "entity.mutant." + name;

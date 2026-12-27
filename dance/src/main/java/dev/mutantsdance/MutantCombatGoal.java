@@ -39,7 +39,6 @@ public class MutantCombatGoal extends Goal {
         cooldown = 0;
         path = null;
         mutant.setChasing(true);
-        if (mutant.getAction() == Action.NONE && !mutant.isOnAllFours()) mutant.startAction(Action.SCREAM);
     }
 
     @Override

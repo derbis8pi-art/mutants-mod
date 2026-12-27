@@ -4,10 +4,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
-import net.minecraft.server.level.ServerLevel;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
@@ -72,10 +69,8 @@ public class MutantEntity extends Monster implements GeoEntity {
     private static final EntityDimensions ON_FOURS = EntityDimensions.scalable(0.6F, 1.4F);
     private static final EntityDimensions CRAWL = EntityDimensions.scalable(0.6F, 0.9F);
 
-    private static final EntityDataAccessor<Boolean> DANCING = SynchedEntityData.defineId(MutantEntity.class, EntityDataSerializers.BOOLEAN);
-    private static final int DANCE_TICKS = 160; // 8 seconds
+    private static final EntityDataAccessor<Boolean> MUSIC = SynchedEntityData.defineId(MutantEntity.class, EntityDataSerializers.BOOLEAN);
 
-    private int danceTicks;
     private int actionTick;
     private int climbTicks;
     private int overhang;      // 0 none, 1 backing out, 2 rising past it, 3 stepping onto it
@@ -106,7 +101,6 @@ public class MutantEntity extends Monster implements GeoEntity {
     @Override
     protected void registerGoals() {
         goalSelector.addGoal(0, new FloatGoal(this));
-        goalSelector.addGoal(1, new DanceGoal(this));
         goalSelector.addGoal(2, new MutantCombatGoal(this));
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.7D));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
@@ -128,7 +122,7 @@ public class MutantEntity extends Monster implements GeoEntity {
         entityData.define(CHASING, false);
         entityData.define(CRAWLING, false);
         entityData.define(CLIMBING, false);
-        entityData.define(DANCING, false);
+        entityData.define(MUSIC, false);
     }
 
     public int getVariant() { return Math.floorMod(entityData.get(VARIANT), VARIANTS.length); }
@@ -145,57 +139,22 @@ public class MutantEntity extends Monster implements GeoEntity {
     /** How close the centres must be for a hit; big targets such as golems are reached sooner. */
     public double reach(LivingEntity target) { return 1.4D + target.getBbWidth(); }
 
-    /* ---------- the squat dance ---------- */
+    /* ---------- the music ---------- */
 
-    public boolean isDancing() { return entityData.get(DANCING); }
+    public boolean hasMusic() { return entityData.get(MUSIC); }
 
-    public void startDance() {
-        if (level().isClientSide() || !isAlive()) return;
-        danceTicks = DANCE_TICKS;
-        entityData.set(DANCING, true);
-        getNavigation().stop();
-    }
-
-    private void stopDance() {
-        danceTicks = 0;
-        entityData.set(DANCING, false);
-    }
-
-    /** Starts a dance and invites the idle mutants standing nearby. */
-    private void startParty() {
-        for (MutantEntity other : level().getEntitiesOfClass(MutantEntity.class, getBoundingBox().inflate(10.0D, 4.0D, 10.0D))) {
-            LivingEntity enemy = other.getTarget();
-            if (enemy == null || !enemy.isAlive()) other.startDance();
+    /** One mutant of a dancing group carries the song, so that it does not play many times over. */
+    private void updateMusic() {
+        boolean plays = isChasing() && isAlive();
+        if (plays) {
+            for (MutantEntity other : level().getEntitiesOfClass(MutantEntity.class, getBoundingBox().inflate(16.0D))) {
+                if (other != this && other.hasMusic() && other.isAlive() && (!hasMusic() || other.getId() < getId())) {
+                    plays = false;
+                    break;
+                }
+            }
         }
-    }
-
-    private void updateDance() {
-        LivingEntity enemy = getTarget();
-        boolean busy = enemy != null && enemy.isAlive();
-        if (isDancing()) {
-            if (busy || hurtTime > 0 || --danceTicks <= 0) stopDance();
-        } else if (!busy && onGround() && !isInWater() && random.nextInt(600) == 0) {
-            startParty();
-        }
-    }
-
-    /** Right click to make them dance. */
-    @Override
-    public InteractionResult mobInteract(Player player, InteractionHand hand) {
-        if (hand != InteractionHand.MAIN_HAND) return super.mobInteract(player, hand);
-        if (!level().isClientSide()) startParty();
-        return InteractionResult.sidedSuccess(level().isClientSide());
-    }
-
-    /** A victory dance over a defeated player. */
-    @Override
-    public boolean killedEntity(ServerLevel level, LivingEntity victim) {
-        boolean result = super.killedEntity(level, victim);
-        if (victim instanceof Player) {
-            setTarget(null);
-            startParty();
-        }
-        return result;
+        entityData.set(MUSIC, plays);
     }
 
     /* ---------- the pack ---------- */
@@ -263,7 +222,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        updateDance();
+        updateMusic();
         updateCrawling();
         handleObstacles();
         Action action = getAction();
@@ -299,6 +258,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
         if (ALL_FOURS.equals(key) || CRAWLING.equals(key)) refreshDimensions();
+        if (MUSIC.equals(key) && level().isClientSide() && hasMusic()) dev.mutantsdance.client.DanceMusic.play(this);
     }
 
     @Override
@@ -471,11 +431,6 @@ public class MutantEntity extends Monster implements GeoEntity {
         }
     }
 
-    public String debugState() {
-        return "ticks=" + climbTicks + " over=" + overhang + " move=" + getDeltaMovement() + " ground=" + onGround()
-                + " jump=" + jumping + " water=" + isInWater() + " forcing=" + forcing;
-    }
-
     private void stopClimbing() {
         overhang = 0;
         climbTicks = 0;
@@ -571,12 +526,14 @@ public class MutantEntity extends Monster implements GeoEntity {
     private PlayState animate(AnimationState<MutantEntity> state) {
         if (isDeadOrDying()) return state.setAndContinue(RawAnimation.begin().thenPlayAndHold("death"));
 
-        if (isDancing()) return state.setAndContinue(RawAnimation.begin().thenLoop("dance"));
         if (isClimbing()) return state.setAndContinue(RawAnimation.begin().thenLoop("climb"));
         if (isCrawling()) return state.setAndContinue(RawAnimation.begin().thenLoop("crawl"));
 
         Action action = getAction();
         if (action != Action.NONE) return state.setAndContinue(RawAnimation.begin().thenPlayAndHold(action.animation));
+
+        // after the player: the whole way is danced
+        if (isChasing()) return state.setAndContinue(RawAnimation.begin().thenLoop("dance"));
 
         boolean moving = state.isMoving();
         String name;
