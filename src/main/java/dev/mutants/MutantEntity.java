@@ -55,7 +55,9 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import javax.annotation.Nullable;
 
 public class MutantEntity extends Monster implements GeoEntity {
-    public static final String[] VARIANTS = {"dead_bald_green", "dead_hair_blue", "dead_bald_brown", "dead_hair_red"};
+    /** 25 skins, textures skin_01..skin_25. A 1 marks the skins with long hair. */
+    private static final String HAIR = "0101010100010010101010111";
+    public static final int SKINS = HAIR.length();
     private static final int DEATH_TICKS = 45;
 
     private static final EntityDataAccessor<Integer> VARIANT = SynchedEntityData.defineId(MutantEntity.class, EntityDataSerializers.INT);
@@ -131,7 +133,9 @@ public class MutantEntity extends Monster implements GeoEntity {
         entityData.define(CLIMBING, false);
     }
 
-    public int getVariant() { return Math.floorMod(entityData.get(VARIANT), VARIANTS.length); }
+    public int getVariant() { return Math.floorMod(entityData.get(VARIANT), SKINS); }
+
+    public boolean hasHair() { return HAIR.charAt(getVariant()) == '1'; }
     public Action getAction() { return Action.values()[entityData.get(ACTION)]; }
     public boolean isOnAllFours() { return entityData.get(ALL_FOURS); }
     public void setChasing(boolean chasing) { entityData.set(CHASING, chasing); }
@@ -489,7 +493,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     @Override
     public SpawnGroupData finalizeSpawn(ServerLevelAccessor level, DifficultyInstance difficulty, MobSpawnType reason,
                                         @Nullable SpawnGroupData data, @Nullable CompoundTag tag) {
-        entityData.set(VARIANT, level.getRandom().nextInt(VARIANTS.length));
+        entityData.set(VARIANT, level.getRandom().nextInt(SKINS));
         return super.finalizeSpawn(level, difficulty, reason, data, tag);
     }
 
