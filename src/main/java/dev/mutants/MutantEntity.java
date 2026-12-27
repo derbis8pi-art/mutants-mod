@@ -75,6 +75,9 @@ public class MutantEntity extends Monster implements GeoEntity {
 
     private int actionTick;
     private int climbTicks;
+    private int overhang;      // 0 none, 1 backing out, 2 rising past it, 3 stepping onto it
+    private int overhangTicks;
+    private double ceilingY;
     private int breakTicks;
     private BlockPos breaking;
     private Direction climbWay = Direction.NORTH;
@@ -257,6 +260,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     }
 
     private void updateCrawling() {
+        if (isClimbing() && !isCrawling()) return;
         double dx = 0.0D;
         double dz = 0.0D;
         if (getMoveControl().hasWanted()) {
@@ -300,6 +304,20 @@ public class MutantEntity extends Monster implements GeoEntity {
                 : ledge != null ? Direction.getNearest(ledge.getX() + 0.5D - getX(), 0.0D, ledge.getZ() + 0.5D - getZ())
                 : Direction.getNearest(target.getX() - getX(), 0.0D, target.getZ() - getZ());
 
+        if (overhang != 0) {
+            passOverhang();
+            return;
+        }
+
+        if (climbTicks > 0 && !roomAbove()) {
+            // something hangs over the climber: go out from under it
+            overhang = 1;
+            overhangTicks = 0;
+            ceilingY = getY() + getBbHeight();
+            passOverhang();
+            return;
+        }
+
         if (climbTicks > 0) {
             climbTicks--;
             double up = horizontalCollision ? 0.22D : getDeltaMovement().y;
@@ -319,15 +337,48 @@ public class MutantEntity extends Monster implements GeoEntity {
 
         // a 1-block step is a normal jump; anything taller is climbed, however high it goes
         boolean wall = solid(front) && solid(front.above());
-        boolean roomAbove = level().noCollision(this, getBoundingBox().move(0.0D, 0.5D, 0.0D));
-        if (roomAbove && (wall || climbTicks > 0)) {
+        if (roomAbove() && (wall || climbTicks > 0)) {
             climbTicks = 8;
             climbWay = way;
             entityData.set(CLIMBING, true);
         }
     }
 
+    private boolean roomAbove() {
+        return level().noCollision(this, getBoundingBox().move(0.0D, 0.3D, 0.0D));
+    }
+
+    /** Roof edges, cornices and balconies: back out, climb past the edge, step onto it. */
+    private void passOverhang() {
+        getNavigation().stop();
+        fallDistance = 0.0F;
+        overhangTicks++;
+        int x = climbWay.getStepX();
+        int z = climbWay.getStepZ();
+        if (overhang == 1) {
+            setDeltaMovement(-x * 0.15D, 0.0D, -z * 0.15D);
+            if (level().noCollision(this, getBoundingBox().expandTowards(0.0D, 1.5D, 0.0D))) {
+                overhang = 2;
+                overhangTicks = 0;
+            } else if (overhangTicks > 30) {
+                stopClimbing(); // a ceiling, not an edge
+            }
+        } else if (overhang == 2) {
+            setDeltaMovement(0.0D, 0.22D, 0.0D);
+            if (getY() > ceilingY && level().noCollision(this, getBoundingBox().move(x * 0.8D, 0.0D, z * 0.8D))) {
+                overhang = 3;
+                overhangTicks = 0;
+            } else if (overhangTicks > 60 || !roomAbove()) {
+                stopClimbing();
+            }
+        } else {
+            setDeltaMovement(x * 0.2D, 0.0D, z * 0.2D);
+            if (overhangTicks > 8) stopClimbing();
+        }
+    }
+
     private void stopClimbing() {
+        overhang = 0;
         climbTicks = 0;
         entityData.set(CLIMBING, false);
     }

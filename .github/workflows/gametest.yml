@@ -1,0 +1,16 @@
+name: gametest
+on:
+  push:
+    branches: [climb-test]
+  workflow_dispatch:
+jobs:
+  climb:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - run: bash ./gradlew -Pgametest runGameTestServer --no-daemon

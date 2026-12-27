@@ -16,7 +16,18 @@ minecraft {
             property 'mixin.env.refMapRemappingFile', "${projectDir}/build/createSrgToMcp/output.srg"
             mods { mutants { source sourceSets.main } }
         }
+        gameTestServer {
+            workingDirectory project.file('run')
+            property 'forge.enabledGameTestNamespaces', 'mutants'
+            mods { mutants { source sourceSets.main } }
+        }
     }
+}
+
+// in-game tests are only compiled with -Pgametest, they are not part of the released jar
+if (project.hasProperty('gametest')) {
+    sourceSets.main.java.srcDir 'gametest/java'
+    sourceSets.main.resources.srcDir 'gametest/resources'
 }
 
 repositories {
