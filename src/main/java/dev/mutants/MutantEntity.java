@@ -316,6 +316,20 @@ public class MutantEntity extends Monster implements GeoEntity {
             return;
         }
 
+        // the route leads up onto a roof edge right over the mutant: there is no wall to push against
+        if (climbTicks == 0 && ledge != null && underRoofEdge(ledge)) {
+            Direction inward = wallSide();
+            if (inward != null) {
+                climbWay = inward;
+                ceilingY = ledge.getY() - 0.01D;
+                overhang = 1;
+                overhangTicks = 0;
+                entityData.set(CLIMBING, true);
+                passOverhang();
+                return;
+            }
+        }
+
         if (climbTicks > 0 && !roomAbove()) {
             // something hangs over the climber: go out from under it
             overhang = 1;
@@ -355,6 +369,24 @@ public class MutantEntity extends Monster implements GeoEntity {
         return level().noCollision(this, getBoundingBox().move(0.0D, 0.3D, 0.0D));
     }
 
+    private boolean underRoofEdge(BlockPos ledge) {
+        double dx = ledge.getX() + 0.5D - getX();
+        double dz = ledge.getZ() + 0.5D - getZ();
+        return dx * dx + dz * dz < 1.5D && !level().noCollision(this,
+                getBoundingBox().expandTowards(0.0D, ledge.getY() - getY(), 0.0D));
+    }
+
+    /** The side on which the nearest wall stands, if there is one close by. */
+    private Direction wallSide() {
+        BlockPos feet = BlockPos.containing(getX(), getY() + 0.1D, getZ());
+        for (int far = 1; far <= 4; far++) {
+            for (Direction side : Direction.Plane.HORIZONTAL) {
+                if (solid(feet.relative(side, far)) && solid(feet.relative(side, far).above())) return side;
+            }
+        }
+        return null;
+    }
+
     /** Roof edges, cornices and balconies: back out, climb past the edge, step onto it. */
     private void passOverhang() {
         getNavigation().stop();
@@ -364,10 +396,11 @@ public class MutantEntity extends Monster implements GeoEntity {
         int z = climbWay.getStepZ();
         if (overhang == 1) {
             setDeltaMovement(-x * 0.15D, 0.0D, -z * 0.15D);
-            if (level().noCollision(this, getBoundingBox().expandTowards(0.0D, 1.5D, 0.0D))) {
+            if (level().noCollision(this,
+                    getBoundingBox().expandTowards(0.0D, Math.max(1.5D, ceilingY + 0.5D - getY()), 0.0D))) {
                 overhang = 2;
                 overhangTicks = 0;
-            } else if (overhangTicks > 30) {
+            } else if (overhangTicks > 40) {
                 stopClimbing(); // a ceiling, not an edge
             }
         } else if (overhang == 2) {
@@ -375,12 +408,13 @@ public class MutantEntity extends Monster implements GeoEntity {
             if (getY() > ceilingY && level().noCollision(this, getBoundingBox().move(x * 0.8D, 0.0D, z * 0.8D))) {
                 overhang = 3;
                 overhangTicks = 0;
-            } else if (overhangTicks > 60 || !roomAbove()) {
+            } else if (overhangTicks > 600 || !roomAbove()) {
                 stopClimbing();
             }
         } else {
             setDeltaMovement(x * 0.2D, 0.0D, z * 0.2D);
-            if (overhangTicks > 8) stopClimbing();
+            boolean landed = !level().noCollision(this, getBoundingBox().move(0.0D, -0.2D, 0.0D));
+            if (overhangTicks > 25 || (overhangTicks > 6 && landed)) stopClimbing();
         }
     }
 
