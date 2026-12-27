@@ -5,7 +5,6 @@ import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
-import net.minecraft.sounds.SoundEvents;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.TagKey;
 import net.minecraft.world.damagesource.DamageSource;
@@ -118,6 +117,11 @@ public class MutantEntity extends Monster implements GeoEntity {
     public void startAction(Action action) {
         entityData.set(ACTION, action.ordinal());
         actionTick = 0;
+        if (action == Action.SCREAM) {
+            playSound(MutantsMod.SCREAM.get(), 1.8F, getVoicePitch());
+        } else if (action == Action.CLAW || action == Action.SLAM || action == Action.BITE || action == Action.POUNCE) {
+            playSound(MutantsMod.ATTACK.get(), 1.0F, getVoicePitch());
+        }
     }
 
     @Override
@@ -287,13 +291,13 @@ public class MutantEntity extends Monster implements GeoEntity {
     }
 
     @Override
-    protected SoundEvent getAmbientSound() { return SoundEvents.ZOMBIE_AMBIENT; }
+    protected SoundEvent getAmbientSound() { return MutantsMod.AMBIENT.get(); }
 
     @Override
-    protected SoundEvent getHurtSound(DamageSource source) { return SoundEvents.ZOMBIE_HURT; }
+    protected SoundEvent getHurtSound(DamageSource source) { return MutantsMod.HURT.get(); }
 
     @Override
-    protected SoundEvent getDeathSound() { return SoundEvents.ZOMBIE_DEATH; }
+    protected SoundEvent getDeathSound() { return MutantsMod.DEATH.get(); }
 
     @Override
     protected void tickDeath() {
