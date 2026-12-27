@@ -107,7 +107,6 @@ public class MutantEntity extends Monster implements GeoEntity {
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true)); // villagers, traders
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
-        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Animal.class, true));
     }
 
     @Override
