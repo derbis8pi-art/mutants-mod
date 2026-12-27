@@ -17,7 +17,23 @@ import net.minecraftforge.gametest.PrefixGameTestTemplate;
 @GameTestHolder(MutantsMod.ID)
 @PrefixGameTestTemplate(false)
 public class ClimbTests {
+    /** The test world is not always empty above the floor, so clear it first. */
+    private static void clear(GameTestHelper helper, int top) {
+        for (int x = -3; x < 35; x++) {
+            for (int z = -3; z < 35; z++) {
+                for (int y = 2; y < top; y++) {
+                    var state = helper.getBlockState(new BlockPos(x, y, z));
+                    if (!state.isAir() && !state.is(Blocks.BARRIER)) {
+                        if (x == 16 && z == 17) System.out.println("FOUND " + y + " " + state);
+                        helper.setBlock(new BlockPos(x, y, z), Blocks.AIR);
+                    }
+                }
+            }
+        }
+    }
+
     private static void tower(GameTestHelper helper, int height, int cornice) {
+        clear(helper, height + 12);
         for (int x = 0; x < 32; x++) {
             for (int z = 0; z < 32; z++) helper.setBlock(new BlockPos(x, 1, z), Blocks.STONE);
         }

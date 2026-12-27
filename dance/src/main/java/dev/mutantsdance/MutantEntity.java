@@ -471,6 +471,11 @@ public class MutantEntity extends Monster implements GeoEntity {
         }
     }
 
+    public String debugState() {
+        return "ticks=" + climbTicks + " over=" + overhang + " move=" + getDeltaMovement() + " ground=" + onGround()
+                + " jump=" + jumping + " water=" + isInWater() + " forcing=" + forcing;
+    }
+
     private void stopClimbing() {
         overhang = 0;
         climbTicks = 0;
