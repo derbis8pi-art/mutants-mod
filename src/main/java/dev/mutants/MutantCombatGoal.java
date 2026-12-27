@@ -91,16 +91,17 @@ public class MutantCombatGoal extends Goal {
     private void move(LivingEntity target) {
         if (mutant.isClimbing()) return; // do not change the route halfway up a wall
 
-        if (chaseTicks % 5 == 0 || path == null) {
+        if (chaseTicks % 10 == 0 || path == null) {
             path = mutant.getNavigation().createPath(target, 1);
         }
         boolean stuckAtEnd = path != null && !path.canReach()
                 && (path.isDone() || path.getEndNode() == null
                 || path.getEndNode().asBlockPos().distToCenterSqr(mutant.position()) < 4.0D);
-        // Force the way only when the target is close, not far above, and the ground there is safe.
+        // No route: go straight at the target (and climb what is in the way), but never off a roof.
+        double dx = target.getX() - mutant.getX();
+        double dz = target.getZ() - mutant.getZ();
         boolean force = (path == null || stuckAtEnd)
-                && mutant.distanceTo(target) < 12.0F
-                && target.getY() - mutant.getY() < 4.5D
+                && dx * dx + dz * dz < 40.0D * 40.0D
                 && mutant.getY() - target.getY() < 4.0D
                 && mutant.safeToward(target);
         mutant.setForcing(force);

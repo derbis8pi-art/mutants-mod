@@ -94,7 +94,7 @@ public class MutantEntity extends Monster implements GeoEntity {
                 .add(Attributes.MAX_HEALTH, 30.0D)
                 .add(Attributes.MOVEMENT_SPEED, 0.25D)
                 .add(Attributes.ATTACK_DAMAGE, 5.0D)
-                .add(Attributes.FOLLOW_RANGE, 48.0D);
+                .add(Attributes.FOLLOW_RANGE, 64.0D);
     }
 
     @Override
@@ -105,7 +105,12 @@ public class MutantEntity extends Monster implements GeoEntity {
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
         targetSelector.addGoal(1, new HurtByTargetGoal(this).setAlertOthers());
-        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true) {
+            @Override
+            protected AABB getTargetSearchArea(double distance) {
+                return getBoundingBox().inflate(distance, distance, distance); // also players high up
+            }
+        }.setUnseenMemoryTicks(600));
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true)); // villagers, traders
         targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
     }
@@ -312,12 +317,10 @@ public class MutantEntity extends Monster implements GeoEntity {
         BlockPos front = BlockPos.containing(getX() + way.getStepX() * 0.65D, getY() + 0.1D, getZ() + way.getStepZ() * 0.65D);
         if (forcing && findBreakable(front)) return;
 
-        // height of the wall in front: 1 is a normal jump, 2 or 3 can be climbed
-        int height = 0;
-        while (height < 4 && solid(front.above(height))) height++;
+        // a 1-block step is a normal jump; anything taller is climbed, however high it goes
+        boolean wall = solid(front) && solid(front.above());
         boolean roomAbove = level().noCollision(this, getBoundingBox().move(0.0D, 0.5D, 0.0D));
-        boolean alreadyClimbing = climbTicks > 0;
-        if (roomAbove && ((height >= 2 && height <= 3) || (alreadyClimbing && height == 1))) {
+        if (roomAbove && (wall || climbTicks > 0)) {
             climbTicks = 8;
             climbWay = way;
             entityData.set(CLIMBING, true);
