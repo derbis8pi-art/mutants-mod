@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All rights reserved"
+
+[[mods]]
+modId="mutantsdance"
+version="1.0.0"
+displayName="Mutants: Dancers"
+description="Walking mutants that hunt only players and love a squat dance."
+
+[[dependencies.mutantsdance]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mutantsdance]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mutantsdance]]
+modId="geckolib"
+mandatory=true
+versionRange="[4.4,5)"
+ordering="AFTER"
+side="BOTH"

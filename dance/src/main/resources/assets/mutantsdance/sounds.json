@@ -1,0 +1,36 @@
+{
+ "entity.mutant.ambient": {
+  "subtitle": "subtitles.mutantsdance.ambient",
+  "sounds": [
+   "mutantsdance:mutant/ambient1",
+   "mutantsdance:mutant/ambient2",
+   "mutantsdance:mutant/ambient3"
+  ]
+ },
+ "entity.mutant.scream": {
+  "subtitle": "subtitles.mutantsdance.scream",
+  "sounds": [
+   "mutantsdance:mutant/scream"
+  ]
+ },
+ "entity.mutant.attack": {
+  "subtitle": "subtitles.mutantsdance.attack",
+  "sounds": [
+   "mutantsdance:mutant/attack1",
+   "mutantsdance:mutant/attack2"
+  ]
+ },
+ "entity.mutant.hurt": {
+  "subtitle": "subtitles.mutantsdance.hurt",
+  "sounds": [
+   "mutantsdance:mutant/hurt1",
+   "mutantsdance:mutant/hurt2"
+  ]
+ },
+ "entity.mutant.death": {
+  "subtitle": "subtitles.mutantsdance.death",
+  "sounds": [
+   "mutantsdance:mutant/death"
+  ]
+ }
+}

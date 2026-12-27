@@ -10,7 +10,12 @@ jobs:
           distribution: temurin
           java-version: 17
       - run: bash ./gradlew build --no-daemon
+      - run: bash ./gradlew -p dance build --no-daemon
       - uses: actions/upload-artifact@v4
         with:
           name: mutants-mod
           path: build/libs/*.jar
+      - uses: actions/upload-artifact@v4
+        with:
+          name: mutants-dance-mod
+          path: dance/build/libs/*.jar
