@@ -7,6 +7,7 @@ import net.minecraft.gametest.framework.GameTest;
 import net.minecraft.gametest.framework.GameTestAssertException;
 import net.minecraft.gametest.framework.GameTestHelper;
 import net.minecraft.world.entity.EntityType;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.entity.npc.Villager;
 import net.minecraft.world.level.block.Blocks;
 import net.minecraftforge.gametest.GameTestHolder;
@@ -30,6 +31,20 @@ public class ClimbTests {
         villager.setNoAi(true);
         MutantEntity mutant = helper.spawn(MutantsMod.MUTANT.get(), new BlockPos(8, 2, 3));
         mutant.setTarget(villager);
+        villager.setInvulnerable(false);
+        villager.getAttribute(Attributes.MAX_HEALTH).setBaseValue(1000.0D);
+        villager.setHealth(1000.0F);
+        BlockPos origin = helper.absolutePos(BlockPos.ZERO);
+        int[] ticks = {0};
+        helper.onEachTick(() -> {
+            if (ticks[0]++ % 20 != 0 || ticks[0] > 600) return;
+            var path = mutant.getNavigation().getPath();
+            System.out.println("TRACE " + height + "/" + cornice + " t=" + ticks[0] + " rel="
+                    + String.format("%.2f %.2f %.2f", mutant.getX() - origin.getX(), mutant.getY() - origin.getY(), mutant.getZ() - origin.getZ())
+                    + " climb=" + mutant.isClimbing() + " crawl=" + mutant.isCrawling() + " action=" + mutant.getAction()
+                    + " hit=" + mutant.horizontalCollision + " own=" + (mutant.getTarget() == villager)
+                    + " path=" + (path == null ? "none" : path.canReach() + " " + path.getNextNodeIndex() + "/" + path.getNodeCount()));
+        });
         int roof = helper.absolutePos(new BlockPos(8, 2 + height, 10)).getY();
         helper.succeedWhen(() -> {
             if (mutant.getY() < roof - 0.1D || !mutant.onGround()) {
@@ -37,21 +52,23 @@ public class ClimbTests {
                         + (mutant.getY() - roof + height) + " of " + height + ", position " + mutant.position()
                         + ", target " + mutant.getTarget());
             }
+            mutant.discard();
+            villager.discard();
         });
     }
 
-    @GameTest(template = "climb", timeoutTicks = 600)
+    @GameTest(template = "climb", batch = "wall5", timeoutTicks = 600)
     public static void wall5(GameTestHelper helper) { tower(helper, 5, 0); }
 
-    @GameTest(template = "climb", timeoutTicks = 900)
+    @GameTest(template = "climb", batch = "wall20", timeoutTicks = 900)
     public static void wall20(GameTestHelper helper) { tower(helper, 20, 0); }
 
-    @GameTest(template = "climb", timeoutTicks = 1200)
+    @GameTest(template = "climb", batch = "wall40", timeoutTicks = 1200)
     public static void wall40(GameTestHelper helper) { tower(helper, 40, 0); }
 
-    @GameTest(template = "climb", timeoutTicks = 900)
+    @GameTest(template = "climb", batch = "cornice1", timeoutTicks = 900)
     public static void cornice1(GameTestHelper helper) { tower(helper, 12, 1); }
 
-    @GameTest(template = "climb", timeoutTicks = 900)
+    @GameTest(template = "climb", batch = "cornice2", timeoutTicks = 900)
     public static void cornice2(GameTestHelper helper) { tower(helper, 12, 2); }
 }
