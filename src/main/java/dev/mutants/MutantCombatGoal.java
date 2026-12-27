@@ -89,6 +89,8 @@ public class MutantCombatGoal extends Goal {
     }
 
     private void move(LivingEntity target) {
+        if (mutant.isClimbing()) return; // do not change the route halfway up a wall
+
         if (chaseTicks % 5 == 0 || path == null) {
             path = mutant.getNavigation().createPath(target, 1);
         }

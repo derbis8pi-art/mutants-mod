@@ -77,6 +77,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     private int climbTicks;
     private int breakTicks;
     private BlockPos breaking;
+    private Direction climbWay = Direction.NORTH;
     private boolean forcing;   // true when there is no way around and the mutant goes straight at the target
 
     public MutantEntity(EntityType<? extends MutantEntity> type, Level level) {
@@ -284,7 +285,15 @@ public class MutantEntity extends Monster implements GeoEntity {
             return;
         }
 
-        Direction way = Direction.getNearest(target.getX() - getX(), 0.0D, target.getZ() - getZ());
+        // if the route says "up this ledge", climb towards that node, otherwise towards the target
+        BlockPos ledge = null;
+        var route = getNavigation().getPath();
+        if (route != null && !route.isDone() && route.getNextNodePos().getY() - Math.floor(getY() + 0.5D) >= 2) {
+            ledge = route.getNextNodePos();
+        }
+        Direction way = climbTicks > 0 ? climbWay
+                : ledge != null ? Direction.getNearest(ledge.getX() + 0.5D - getX(), 0.0D, ledge.getZ() + 0.5D - getZ())
+                : Direction.getNearest(target.getX() - getX(), 0.0D, target.getZ() - getZ());
 
         if (climbTicks > 0) {
             climbTicks--;
@@ -298,10 +307,10 @@ public class MutantEntity extends Monster implements GeoEntity {
             tickBreaking();
             return;
         }
-        if (!horizontalCollision || (!forcing && climbTicks == 0)) return;
+        if (!horizontalCollision || (!forcing && ledge == null && climbTicks == 0)) return;
 
         BlockPos front = BlockPos.containing(getX() + way.getStepX() * 0.65D, getY() + 0.1D, getZ() + way.getStepZ() * 0.65D);
-        if (findBreakable(front)) return;
+        if (forcing && findBreakable(front)) return;
 
         // height of the wall in front: 1 is a normal jump, 2 or 3 can be climbed
         int height = 0;
@@ -310,6 +319,7 @@ public class MutantEntity extends Monster implements GeoEntity {
         boolean alreadyClimbing = climbTicks > 0;
         if (roomAbove && ((height >= 2 && height <= 3) || (alreadyClimbing && height == 1))) {
             climbTicks = 8;
+            climbWay = way;
             entityData.set(CLIMBING, true);
         }
     }
