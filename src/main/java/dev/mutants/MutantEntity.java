@@ -33,6 +33,13 @@ import net.minecraft.world.entity.ai.goal.target.HurtByTargetGoal;
 import net.minecraft.world.entity.ai.goal.target.NearestAttackableTargetGoal;
 import net.minecraft.world.entity.monster.Monster;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.entity.animal.Animal;
+import net.minecraft.world.entity.animal.IronGolem;
+import net.minecraft.world.entity.npc.AbstractVillager;
+import net.minecraft.world.level.block.Blocks;
+import net.minecraft.world.level.material.FluidState;
+import net.minecraft.tags.FluidTags;
+import net.minecraft.world.level.pathfinder.BlockPathTypes;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.ServerLevelAccessor;
 import net.minecraft.world.phys.Vec3;
@@ -70,9 +77,15 @@ public class MutantEntity extends Monster implements GeoEntity {
     private int climbTicks;
     private int breakTicks;
     private BlockPos breaking;
+    private boolean forcing;   // true when there is no way around and the mutant goes straight at the target
 
     public MutantEntity(EntityType<? extends MutantEntity> type, Level level) {
         super(type, level);
+        setPathfindingMalus(BlockPathTypes.LAVA, -1.0F);
+        setPathfindingMalus(BlockPathTypes.DANGER_FIRE, 16.0F);
+        setPathfindingMalus(BlockPathTypes.DAMAGE_FIRE, -1.0F);
+        // look much further for stairs and ways around before giving up
+        getNavigation().setMaxVisitedNodesMultiplier(4.0F);
     }
 
     public static AttributeSupplier.Builder createAttributes() {
@@ -90,8 +103,11 @@ public class MutantEntity extends Monster implements GeoEntity {
         goalSelector.addGoal(5, new WaterAvoidingRandomStrollGoal(this, 0.7D));
         goalSelector.addGoal(6, new LookAtPlayerGoal(this, Player.class, 8.0F));
         goalSelector.addGoal(7, new RandomLookAroundGoal(this));
-        targetSelector.addGoal(1, new HurtByTargetGoal(this));
+        targetSelector.addGoal(1, new HurtByTargetGoal(this).setAlertOthers());
         targetSelector.addGoal(2, new NearestAttackableTargetGoal<>(this, Player.class, true));
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, AbstractVillager.class, true)); // villagers, traders
+        targetSelector.addGoal(3, new NearestAttackableTargetGoal<>(this, IronGolem.class, true));
+        targetSelector.addGoal(4, new NearestAttackableTargetGoal<>(this, Animal.class, true));
     }
 
     @Override
@@ -114,11 +130,69 @@ public class MutantEntity extends Monster implements GeoEntity {
     public boolean isClimbing() { return entityData.get(CLIMBING); }
     public boolean isChasing() { return entityData.get(CHASING); }
 
+    public void setForcing(boolean forcing) { this.forcing = forcing; }
+
+    /** How close the centres must be for a hit; big targets such as golems are reached sooner. */
+    public double reach(LivingEntity target) { return 1.4D + target.getBbWidth(); }
+
+    /* ---------- the pack ---------- */
+
+    /** Everyone who hears this mutant goes for the same enemy. */
+    private void rally(LivingEntity enemy) {
+        if (enemy == null || enemy instanceof MutantEntity || !canAttack(enemy)) return;
+        for (MutantEntity other : level().getEntitiesOfClass(MutantEntity.class, getBoundingBox().inflate(32.0D, 12.0D, 32.0D))) {
+            LivingEntity current = other.getTarget();
+            boolean switches = current == null || !current.isAlive() || current instanceof Animal
+                    || enemy instanceof IronGolem;
+            if (other.isAlive() && switches && other.canAttack(enemy)) other.setTarget(enemy);
+        }
+    }
+
+    @Override
+    public boolean hurt(DamageSource source, float amount) {
+        boolean hurt = super.hurt(source, amount);
+        if (hurt && !level().isClientSide() && source.getEntity() instanceof LivingEntity attacker) {
+            if (!(attacker instanceof MutantEntity) && canAttack(attacker)) setTarget(attacker);
+            rally(attacker);
+        }
+        return hurt;
+    }
+
+    /* ---------- not walking off roofs ---------- */
+
+    @Override
+    public int getMaxFallDistance() {
+        return 3;
+    }
+
+    /** Is there ground (and no lava or fire) on the straight line towards the target? */
+    public boolean safeToward(LivingEntity target) {
+        Vec3 line = new Vec3(target.getX() - getX(), 0.0D, target.getZ() - getZ());
+        double length = Math.min(line.length(), 3.0D);
+        if (length < 0.5D) return true;
+        Vec3 step = line.normalize();
+        for (double d = 0.5D; d <= length; d += 0.5D) {
+            BlockPos at = BlockPos.containing(getX() + step.x * d, getY() + 0.1D, getZ() + step.z * d);
+            if (solid(at)) return true;                  // a wall: that is for climbing or breaking
+            boolean ground = false;
+            for (int down = 0; down <= 4 && !ground; down++) {
+                BlockPos below = at.below(down);
+                BlockState state = level().getBlockState(below);
+                FluidState fluid = level().getFluidState(below);
+                if (fluid.is(FluidTags.LAVA) || state.is(Blocks.FIRE) || state.is(Blocks.SOUL_FIRE)) return false;
+                ground = solid(below) || fluid.is(FluidTags.WATER);
+            }
+            if (!ground) return false;
+        }
+        return true;
+    }
+
     public void startAction(Action action) {
         entityData.set(ACTION, action.ordinal());
         actionTick = 0;
         if (action == Action.SCREAM) {
             playSound(MutantsMod.SCREAM.get(), 1.8F, getVoicePitch());
+            rally(getTarget());
         } else if (action == Action.CLAW || action == Action.SLAM || action == Action.BITE || action == Action.POUNCE) {
             playSound(MutantsMod.ATTACK.get(), 1.0F, getVoicePitch());
         }
@@ -146,7 +220,7 @@ public class MutantEntity extends Monster implements GeoEntity {
                 Vec3 jump = target.position().subtract(position()).multiply(1, 0, 1).normalize().scale(0.9D);
                 setDeltaMovement(jump.x, 0.45D, jump.z);
             }
-            if (actionTick == action.hitTick && distanceTo(target) < 3.0F && hasLineOfSight(target)) {
+            if (actionTick == action.hitTick && distanceTo(target) < reach(target) + 0.8D && hasLineOfSight(target)) {
                 doHurtTarget(target);
             }
         }
@@ -225,7 +299,7 @@ public class MutantEntity extends Monster implements GeoEntity {
             tickBreaking();
             return;
         }
-        if (!horizontalCollision) return;
+        if (!horizontalCollision || (!forcing && climbTicks == 0)) return;
 
         BlockPos front = BlockPos.containing(getX() + way.getStepX() * 0.65D, getY() + 0.1D, getZ() + way.getStepZ() * 0.65D);
         if (findBreakable(front)) return;

@@ -48,6 +48,7 @@ public class MutantCombatGoal extends Goal {
     @Override
     public void stop() {
         mutant.setChasing(false);
+        mutant.setForcing(false);
         mutant.getNavigation().stop();
     }
 
@@ -66,7 +67,7 @@ public class MutantCombatGoal extends Goal {
         if (action == Action.SCREAM || action == Action.SLAM || action == Action.GET_UP) return;
 
         if (action == Action.NONE && cooldown == 0) {
-            if (distance < 2.0D && mutant.hasLineOfSight(target)) {
+            if (distance < mutant.reach(target) && mutant.hasLineOfSight(target)) {
                 if (mutant.isCrawling() || mutant.isClimbing()) {
                     mutant.doHurtTarget(target);
                     cooldown = 20;
@@ -77,7 +78,7 @@ public class MutantCombatGoal extends Goal {
                     attack(standing[mutant.getRandom().nextInt(standing.length)]);
                 }
             } else if (mutant.isOnAllFours() && !mutant.isCrawling() && distance > 3.5D && distance < 7.0D
-                    && mutant.onGround() && mutant.hasLineOfSight(target)) {
+                    && mutant.onGround() && mutant.hasLineOfSight(target) && mutant.safeToward(target)) {
                 attack(Action.POUNCE);
             } else if (!mutant.isOnAllFours() && !mutant.isCrawling() && chaseTicks > 100 && distance > 4.0D
                     && mutant.onGround()) {
@@ -89,16 +90,23 @@ public class MutantCombatGoal extends Goal {
 
     private void move(LivingEntity target) {
         if (chaseTicks % 5 == 0 || path == null) {
-            path = mutant.getNavigation().createPath(target, 0);
+            path = mutant.getNavigation().createPath(target, 1);
         }
         boolean stuckAtEnd = path != null && !path.canReach()
                 && (path.isDone() || path.getEndNode() == null
                 || path.getEndNode().asBlockPos().distToCenterSqr(mutant.position()) < 4.0D);
-        if (path == null || stuckAtEnd) {
-            // no way around: go straight at the target, then crawl, climb or break through
+        // Force the way only when the target is close, not far above, and the ground there is safe.
+        boolean force = (path == null || stuckAtEnd)
+                && mutant.distanceTo(target) < 12.0F
+                && target.getY() - mutant.getY() < 4.5D
+                && mutant.getY() - target.getY() < 4.0D
+                && mutant.safeToward(target);
+        mutant.setForcing(force);
+        if (force) {
             mutant.getNavigation().stop();
             mutant.getMoveControl().setWantedPosition(target.getX(), target.getY(), target.getZ(), RUN);
-        } else {
+        } else if (path != null) {
+            // follow the path, also a partial one: it ends at the closest safe spot
             mutant.getNavigation().moveTo(path, mutant.isCrawling() ? CRAWL : RUN);
         }
     }
