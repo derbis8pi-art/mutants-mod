@@ -1,7 +1,6 @@
 package dev.mutants;
 
 import net.minecraft.core.BlockPos;
-import net.minecraft.core.Direction;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.sounds.SoundEvent;
@@ -12,7 +11,6 @@ import net.minecraft.world.entity.ai.navigation.PathNavigation;
 import net.minecraft.world.level.block.Block;
 import net.minecraft.world.level.block.state.BlockState;
 import net.minecraft.world.phys.AABB;
-import net.minecraftforge.event.ForgeEventFactory;
 import net.minecraft.network.syncher.EntityDataAccessor;
 import net.minecraft.network.syncher.EntityDataSerializers;
 import net.minecraft.network.syncher.SynchedEntityData;
@@ -76,14 +74,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     private static final EntityDimensions CRAWL = EntityDimensions.scalable(0.6F, 0.9F);
 
     private int actionTick;
-    private int climbTicks;
-    private int overhang;      // 0 none, 1 backing out, 2 rising past it, 3 stepping onto it
-    private int overhangTicks;
-    private double ceilingY;
-    private int breakTicks;
-    private BlockPos breaking;
-    private Direction climbWay = Direction.NORTH;
-    private boolean forcing;   // true when there is no way around and the mutant goes straight at the target
+    private final PathFollower follower = new PathFollower(this);
 
     public MutantEntity(EntityType<? extends MutantEntity> type, Level level) {
         super(type, level);
@@ -143,8 +134,13 @@ public class MutantEntity extends Monster implements GeoEntity {
     public boolean isCrawling() { return entityData.get(CRAWLING); }
     public boolean isClimbing() { return entityData.get(CLIMBING); }
     public boolean isChasing() { return entityData.get(CHASING); }
+    void setCrawling(boolean crawling) { entityData.set(CRAWLING, crawling); }
+    void setClimbing(boolean climbing) { entityData.set(CLIMBING, climbing); }
 
-    public void setForcing(boolean forcing) { this.forcing = forcing; }
+    /** Get up from crawling, if there is headroom. */
+    void standUp() {
+        if (fits(isOnAllFours() ? ON_FOURS : STANDING, 0.0D, 0.0D)) setCrawling(false);
+    }
 
     /** How close the centres must be for a hit; big targets such as golems are reached sooner. */
     public double reach(LivingEntity target) { return 1.4D + target.getBbWidth(); }
@@ -215,10 +211,9 @@ public class MutantEntity extends Monster implements GeoEntity {
     @Override
     protected void customServerAiStep() {
         super.customServerAiStep();
-        updateCrawling();
-        handleObstacles();
         Action action = getAction();
         LivingEntity target = getTarget();
+        chase(action, target);
 
         if (action == Action.NONE) {
             if (isOnAllFours() && (target == null || !target.isAlive())) startAction(Action.GET_UP);
@@ -246,6 +241,18 @@ public class MutantEntity extends Monster implements GeoEntity {
         }
     }
 
+    /** Moves along the planned route while there is an enemy; otherwise ordinary walking. */
+    private void chase(Action action, LivingEntity target) {
+        if (target == null || !target.isAlive() || !isChasing() || action == Action.POUNCE || hurtTime > 0) {
+            follower.stop(); // also lets knockback and jumps work
+            updateCrawling();
+            return;
+        }
+        getNavigation().stop();
+        if (action == Action.SCREAM || action == Action.SLAM || action == Action.GET_UP) follower.hold();
+        else follower.tick(target);
+    }
+
     @Override
     public void onSyncedDataUpdated(EntityDataAccessor<?> key) {
         super.onSyncedDataUpdated(key);
@@ -266,7 +273,6 @@ public class MutantEntity extends Monster implements GeoEntity {
     }
 
     private void updateCrawling() {
-        if (isClimbing() && !isCrawling()) return;
         double dx = 0.0D;
         double dz = 0.0D;
         if (getMoveControl().hasWanted()) {
@@ -286,185 +292,8 @@ public class MutantEntity extends Monster implements GeoEntity {
         }
     }
 
-    /* ---------- climbing 2-3 block walls and breaking soft blocks ---------- */
-
     private boolean solid(BlockPos pos) {
         return !level().getBlockState(pos).getCollisionShape(level(), pos).isEmpty();
-    }
-
-    private void handleObstacles() {
-        LivingEntity target = getTarget();
-        if (target == null || !target.isAlive() || !isChasing()) {
-            stopClimbing();
-            stopBreaking();
-            return;
-        }
-
-        // if the route says "up this ledge", climb towards that node, otherwise towards the target
-        BlockPos ledge = null;
-        var route = getNavigation().getPath();
-        if (route != null && !route.isDone() && route.getNextNodePos().getY() - Math.floor(getY() + 0.5D) >= 2) {
-            ledge = route.getNextNodePos();
-        }
-        Direction way = climbTicks > 0 ? climbWay
-                : ledge != null ? Direction.getNearest(ledge.getX() + 0.5D - getX(), 0.0D, ledge.getZ() + 0.5D - getZ())
-                : Direction.getNearest(target.getX() - getX(), 0.0D, target.getZ() - getZ());
-
-        if (climbTicks > 0 && getY() > target.getY() + 4.0D) {
-            stopClimbing(); // already well above the enemy: this is the wrong wall
-            return;
-        }
-
-        if (overhang != 0) {
-            passOverhang();
-            return;
-        }
-
-        // the route leads up onto a roof edge right over the mutant: there is no wall to push against
-        if (climbTicks == 0 && ledge != null && underRoofEdge(ledge)) {
-            Direction inward = wallSide();
-            if (inward != null) {
-                climbWay = inward;
-                ceilingY = ledge.getY() - 0.01D;
-                overhang = 1;
-                overhangTicks = 0;
-                entityData.set(CLIMBING, true);
-                passOverhang();
-                return;
-            }
-        }
-
-        if (climbTicks > 0 && !roomAbove()) {
-            // something hangs over the climber: go out from under it
-            overhang = 1;
-            overhangTicks = 0;
-            ceilingY = getY() + getBbHeight();
-            passOverhang();
-            return;
-        }
-
-        if (climbTicks > 0) {
-            climbTicks--;
-            double up = horizontalCollision ? 0.22D : getDeltaMovement().y;
-            setDeltaMovement(way.getStepX() * 0.15D, up, way.getStepZ() * 0.15D);
-            fallDistance = 0.0F;
-            if (climbTicks == 0) stopClimbing();
-        }
-
-        if (breaking != null) {
-            tickBreaking();
-            return;
-        }
-        if (!horizontalCollision || (!forcing && ledge == null && climbTicks == 0)) return;
-
-        BlockPos front = BlockPos.containing(getX() + way.getStepX() * 0.65D, getY() + 0.1D, getZ() + way.getStepZ() * 0.65D);
-        if (forcing && findBreakable(front)) return;
-
-        // a 1-block step is a normal jump; anything taller is climbed, however high it goes
-        boolean wall = solid(front) && solid(front.above());
-        if (roomAbove() && (wall || climbTicks > 0)) {
-            climbTicks = 8;
-            climbWay = way;
-            entityData.set(CLIMBING, true);
-        }
-    }
-
-    private boolean roomAbove() {
-        return level().noCollision(this, getBoundingBox().move(0.0D, 0.3D, 0.0D));
-    }
-
-    private boolean underRoofEdge(BlockPos ledge) {
-        double dx = ledge.getX() + 0.5D - getX();
-        double dz = ledge.getZ() + 0.5D - getZ();
-        return dx * dx + dz * dz < 1.5D && !level().noCollision(this,
-                getBoundingBox().expandTowards(0.0D, ledge.getY() - getY(), 0.0D));
-    }
-
-    /** The side on which the nearest wall stands, if there is one close by. */
-    private Direction wallSide() {
-        BlockPos feet = BlockPos.containing(getX(), getY() + 0.1D, getZ());
-        for (int far = 1; far <= 4; far++) {
-            for (Direction side : Direction.Plane.HORIZONTAL) {
-                if (solid(feet.relative(side, far)) && solid(feet.relative(side, far).above())) return side;
-            }
-        }
-        return null;
-    }
-
-    /** Roof edges, cornices and balconies: back out, climb past the edge, step onto it. */
-    private void passOverhang() {
-        getNavigation().stop();
-        fallDistance = 0.0F;
-        overhangTicks++;
-        int x = climbWay.getStepX();
-        int z = climbWay.getStepZ();
-        if (overhang == 1) {
-            setDeltaMovement(-x * 0.15D, 0.0D, -z * 0.15D);
-            if (level().noCollision(this,
-                    getBoundingBox().expandTowards(0.0D, Math.max(1.5D, ceilingY + 0.5D - getY()), 0.0D))) {
-                overhang = 2;
-                overhangTicks = 0;
-            } else if (overhangTicks > 40) {
-                stopClimbing(); // a ceiling, not an edge
-            }
-        } else if (overhang == 2) {
-            setDeltaMovement(0.0D, 0.22D, 0.0D);
-            if (getY() > ceilingY && level().noCollision(this, getBoundingBox().move(x * 0.8D, 0.0D, z * 0.8D))) {
-                overhang = 3;
-                overhangTicks = 0;
-            } else if (overhangTicks > 600 || !roomAbove()) {
-                stopClimbing();
-            }
-        } else {
-            setDeltaMovement(x * 0.2D, 0.0D, z * 0.2D);
-            boolean landed = !level().noCollision(this, getBoundingBox().move(0.0D, -0.2D, 0.0D));
-            if (overhangTicks > 25 || (overhangTicks > 6 && landed)) stopClimbing();
-        }
-    }
-
-    private void stopClimbing() {
-        overhang = 0;
-        climbTicks = 0;
-        entityData.set(CLIMBING, false);
-    }
-
-    private boolean findBreakable(BlockPos front) {
-        if (!ForgeEventFactory.getMobGriefingEvent(level(), this)) return false;
-        for (int y = 0; y < (isCrawling() ? 1 : 2); y++) {
-            BlockPos pos = front.above(y);
-            if (solid(pos) && level().getBlockState(pos).is(BREAKABLE)) {
-                breaking = pos;
-                breakTicks = 0;
-                return true;
-            }
-        }
-        return false;
-    }
-
-    private void tickBreaking() {
-        BlockState state = level().getBlockState(breaking);
-        if (!state.is(BREAKABLE) || breaking.distToCenterSqr(position()) > 6.0D) {
-            stopBreaking();
-            return;
-        }
-        // glass gives way fast, wood takes longer
-        int needed = 10 + (int) (state.getDestroySpeed(level(), breaking) * 15.0F);
-        breakTicks++;
-        if (breakTicks % 8 == 0) {
-            swing(net.minecraft.world.InteractionHand.MAIN_HAND);
-            playSound(state.getSoundType().getHitSound(), 1.0F, 0.8F);
-        }
-        level().destroyBlockProgress(getId(), breaking, breakTicks * 10 / needed);
-        if (breakTicks >= needed) {
-            level().destroyBlock(breaking, true, this);
-            stopBreaking();
-        }
-    }
-
-    private void stopBreaking() {
-        if (breaking != null) level().destroyBlockProgress(getId(), breaking, -1);
-        breaking = null;
-        breakTicks = 0;
     }
 
     @Override
@@ -484,6 +313,7 @@ public class MutantEntity extends Monster implements GeoEntity {
     @Override
     protected void tickDeath() {
         deathTime++;
+        setNoGravity(false); // do not stay hanging on a wall
         if (deathTime >= DEATH_TICKS && !level().isClientSide() && !isRemoved()) {
             level().broadcastEntityEvent(this, (byte) 60);
             remove(RemovalReason.KILLED);
