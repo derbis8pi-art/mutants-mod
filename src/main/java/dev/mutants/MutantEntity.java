@@ -53,8 +53,9 @@ import software.bernie.geckolib.util.GeckoLibUtil;
 import javax.annotation.Nullable;
 
 public class MutantEntity extends Monster implements GeoEntity {
-    /** 25 skins, textures skin_01..skin_25. A 1 marks the skins with long hair. */
-    private static final String HAIR = "0101010100010010101010111";
+    /** 50 skins, textures skin_01..skin_50. A 1 marks the skins with long hair. */
+    private static final String HAIR = "0101010100010010101010111"
+            + "0101010101010101100101001";
     public static final int SKINS = HAIR.length();
     private static final int DEATH_TICKS = 45;
 
