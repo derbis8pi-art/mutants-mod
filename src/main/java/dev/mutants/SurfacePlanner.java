@@ -128,6 +128,69 @@ public final class SurfacePlanner {
         return solid(x, y - 1, z);
     }
 
+    /**
+     * Can the mutant simply run in a straight line from where it is to the target, at any angle?
+     * Single steps up (a hill, stairs) and drops of up to 3 are fine; walls, pillars, roofs,
+     * gaps with no bottom, water and danger are not.
+     *
+     * @param flat no steps up or down at all (for cutting the corners of a planned route)
+     */
+    public boolean straight(double x, double y, double z, double tx, double ty, double tz, boolean flat) {
+        int floor = (int) Math.floor(y + 0.2D);
+        double dx = tx - x, dz = tz - z;
+        int samples = (int) Math.ceil(Math.sqrt(dx * dx + dz * dz) / 0.2D);
+        int[] before = footprint(x, z);
+        if (!supported(before, floor) || !clear(before, floor)) return false;
+        for (int i = 1; i <= samples; i++) {
+            int[] now = footprint(x + dx * i / samples, z + dz * i / samples);
+            if (any(now, floor, SOLID)) {
+                // one block up: not over a fence, and with room above the head to get there
+                if (flat || any(now, floor, TALL)) return false;
+                floor++;
+                if (!clear(before, floor)) return false;
+            } else {
+                for (int down = 0; !supported(now, floor); down++) {
+                    if (flat || down == 3) return false;
+                    floor--;
+                }
+            }
+            if (!clear(now, floor)) return false;
+            before = now;
+        }
+        double above = ty - floor;
+        return flat ? Math.abs(above) < 0.6D : above > -1.2D && above < 1.6D;
+    }
+
+    /** The columns a 0.6 wide body covers: min x, max x, min z, max z. */
+    private static int[] footprint(double x, double z) {
+        return new int[] {(int) Math.floor(x - 0.3D), (int) Math.floor(x + 0.3D),
+                (int) Math.floor(z - 0.3D), (int) Math.floor(z + 0.3D)};
+    }
+
+    private boolean any(int[] f, int y, int flag) {
+        for (int x = f[0]; x <= f[1]; x++) {
+            for (int z = f[2]; z <= f[3]; z++) {
+                if ((at(x, y, z) & flag) != 0) return true;
+            }
+        }
+        return false;
+    }
+
+    private boolean supported(int[] f, int y) {
+        return any(f, y - 1, SOLID | WATER | DANGER); // water and lava are then turned down by clear()
+    }
+
+    /** Room for a standing body, with nothing harmful or wet around the feet. */
+    private boolean clear(int[] f, int y) {
+        for (int x = f[0]; x <= f[1]; x++) {
+            for (int z = f[2]; z <= f[3]; z++) {
+                if (!open(x, y, z) || !open(x, y + 1, z) || (at(x, y, z) & WATER) != 0) return false;
+                if (((at(x, y - 1, z) | at(x, y, z)) & DANGER) != 0) return false;
+            }
+        }
+        return true;
+    }
+
     /** Is there a face or an edge of a block to hold on to? */
     private boolean attached(int x, int y, int z, int height) {
         for (int dx = -1; dx <= 1; dx++) {

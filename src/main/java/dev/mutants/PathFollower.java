@@ -34,6 +34,10 @@ final class PathFollower {
     private BlockPos plannedFor;
     private BlockPos breaking;
     private int breakTicks;
+    private boolean running;   // straight at the enemy, no route and no penalties
+    private int noRunning;     // ticks during which the straight line is not trusted
+    private Vec3 lastRun;      // where it was a tick ago while running
+    private int standing;
 
     PathFollower(MutantEntity mutant) {
         this.mutant = mutant;
@@ -71,9 +75,71 @@ final class PathFollower {
         return new Vec3(step.x + 0.5D, step.y + up, step.z + 0.5D);
     }
 
+    private SurfacePlanner planner(boolean mayBreak) {
+        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
+        return new SurfacePlanner((x, y, z) -> flags(at.set(x, y, z)), mayBreak);
+    }
+
+    /* ---------- running straight ---------- */
+
+    private boolean canRun(LivingEntity target) {
+        if (noRunning > 0 || mutant.isInWater()) return false;
+        if (!mutant.onGround()) return running; // finish a hop or a small drop first
+        return planner(false).straight(mutant.getX(), mutant.getY(), mutant.getZ(),
+                target.getX(), target.getY(), target.getZ(), false);
+    }
+
+    private void run(LivingEntity target) {
+        if (!running) {
+            stop(); // forget the route
+            running = true;
+            lastRun = null;
+            standing = 0;
+        }
+        if (mutant.isCrawling()) mutant.standUp();
+        mutant.setMaxUpStep(1.05F); // single blocks of a hill are stepped up without stopping
+        Vec3 way = new Vec3(target.getX() - mutant.getX(), 0.0D, target.getZ() - mutant.getZ());
+        double length = way.length();
+        if (length > 0.05D) {
+            Vec3 move = way.scale(Math.min(length, WALK_SPEED) / length);
+            mutant.setDeltaMovement(move.x, mutant.getDeltaMovement().y, move.z);
+            face(way);
+        }
+        // not moving although it should: something is in the way that the check missed
+        boolean still = lastRun != null && mutant.position().distanceToSqr(lastRun) < 0.0025D;
+        lastRun = mutant.position();
+        standing = still && length > 0.5D ? standing + 1 : 0;
+        if (standing > 20) {
+            stop();
+            noRunning = 100;
+        }
+    }
+
+    /** On a flat part of a route, skip the zigzag and head straight for the furthest point in sight. */
+    private void cutCorners() {
+        SurfacePlanner.Step here = steps.get(index);
+        if (!mutant.onGround() && !mutant.isNoGravity() || here.cling || here.crawl || here.drop) return;
+        if (Math.abs(mutant.getY() - here.y) > 0.1D) return;
+        SurfacePlanner planner = planner(false);
+        int best = index;
+        for (int i = index + 1; i < steps.size() && i <= index + 12; i++) {
+            SurfacePlanner.Step next = steps.get(i);
+            if (next.cling || next.crawl || next.drop || next.y != here.y) break;
+            if (planner.straight(mutant.getX(), mutant.getY(), mutant.getZ(),
+                    next.x + 0.5D, next.y, next.z + 0.5D, true)) best = i;
+        }
+        if (best != index) {
+            index = best;
+            lastLeft = Double.MAX_VALUE;
+            stuck = 0;
+        }
+    }
+
     /* ---------- following ---------- */
 
     void stop() {
+        running = false;
+        mutant.setMaxUpStep(0.6F);
         steps.clear();
         index = 0;
         plannedFor = null;
@@ -89,14 +155,31 @@ final class PathFollower {
     /** Called every tick while there is an enemy to chase. */
     void tick(LivingEntity target) {
         if (wait > 0) wait--;
+        if (noRunning > 0) noRunning--;
         age++;
         BlockPos goal = BlockPos.containing(target.getX(), target.getY() + 0.2D, target.getZ());
+
+        boolean inReach = mutant.distanceTo(target) < mutant.reach(target) * 0.8D && mutant.hasLineOfSight(target);
+
+        // the way is clear: just run at the enemy, the route and its penalties are not needed
+        if (canRun(target)) {
+            if (inReach) {
+                hold();
+                return;
+            }
+            run(target);
+            return;
+        }
+        if (running) {
+            stop(); // the straight line is gone: plan a route at once
+            wait = 0;
+        }
 
         boolean falling = isActive() && steps.get(index).drop && !mutant.onGround();
         boolean moved = plannedFor != null && plannedFor.distManhattan(goal) >= 2;
         if (!falling && wait == 0 && (!isActive() || moved || age > 60)) plan(goal);
 
-        if (mutant.distanceTo(target) < mutant.reach(target) * 0.8D && mutant.hasLineOfSight(target)) {
+        if (inReach) {
             hold(); // close enough to hit
             return;
         }
@@ -110,8 +193,7 @@ final class PathFollower {
 
     private void plan(BlockPos goal) {
         boolean mayBreak = ForgeEventFactory.getMobGriefingEvent(level(), mutant);
-        BlockPos.MutableBlockPos at = new BlockPos.MutableBlockPos();
-        SurfacePlanner planner = new SurfacePlanner((x, y, z) -> flags(at.set(x, y, z)), mayBreak);
+        SurfacePlanner planner = planner(mayBreak);
         BlockPos start = BlockPos.containing(mutant.getX(), mutant.getY() + 0.2D, mutant.getZ());
         SurfacePlanner.Route route = planner.find(start.getX(), start.getY(), start.getZ(),
                 goal.getX(), goal.getY(), goal.getZ(), BUDGET);
@@ -146,6 +228,7 @@ final class PathFollower {
     }
 
     private void advance() {
+        cutCorners();
         SurfacePlanner.Step step = steps.get(index);
         if (tearDown(step)) {
             hold();
