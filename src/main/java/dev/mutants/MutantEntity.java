@@ -51,8 +51,9 @@ import software.bernie.geckolib.core.object.PlayState;
 import software.bernie.geckolib.util.GeckoLibUtil;
 
 import javax.annotation.Nullable;
+import java.util.function.Supplier;
 
-public class MutantEntity extends Monster implements GeoEntity {
+public class MutantEntity extends Monster implements GeoEntity, Supplier<CompoundTag> {
     /** 50 skins, textures skin_01..skin_50. A 1 marks the skins with long hair. */
     private static final String HAIR = "0101010100010010101010111"
             + "0101010101010101100101001";
@@ -240,6 +241,12 @@ public class MutantEntity extends Monster implements GeoEntity {
             if (action == Action.GET_UP) entityData.set(ALL_FOURS, false);
             startAction(Action.NONE);
         }
+    }
+
+    /** Where this mutant is going right now, for add-ons (see {@link PathFollower#describe}). Server side. */
+    @Override
+    public CompoundTag get() {
+        return follower.describe(getTarget());
     }
 
     /** Moves along the planned route while there is an enemy; otherwise ordinary walking. */

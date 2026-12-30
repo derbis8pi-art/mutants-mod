@@ -2,6 +2,7 @@ package dev.mutants;
 
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.nbt.CompoundTag;
 import net.minecraft.tags.BlockTags;
 import net.minecraft.tags.FluidTags;
 import net.minecraft.world.entity.LivingEntity;
@@ -38,6 +39,8 @@ final class PathFollower {
     private int noRunning;     // ticks during which the straight line is not trusted
     private Vec3 lastRun;      // where it was a tick ago while running
     private int standing;
+    private boolean direct;    // the straight line is in use
+    private SurfacePlanner.Step from; // where the current route was planned from
 
     PathFollower(MutantEntity mutant) {
         this.mutant = mutant;
@@ -139,6 +142,7 @@ final class PathFollower {
 
     void stop() {
         running = false;
+        direct = false;
         mutant.setMaxUpStep(0.6F);
         steps.clear();
         index = 0;
@@ -152,6 +156,67 @@ final class PathFollower {
         return index < steps.size();
     }
 
+    /* ---------- showing the way to add-ons ---------- */
+
+    /**
+     * Empty when there is nothing to show. "mode" 1: straight at entity "target".
+     * "mode" 2: a route; "points" holds four numbers per point: x, y, z in half blocks and the side the
+     * square faces (Direction id, plus 8 when crawling), "done" points are behind, "goal" is point B.
+     */
+    CompoundTag describe(LivingEntity target) {
+        CompoundTag tag = new CompoundTag();
+        if (target == null) return tag;
+        if (direct) {
+            tag.putByte("mode", (byte) 1);
+            tag.putInt("target", target.getId());
+        } else if (isActive() && plannedFor != null) {
+            tag.putByte("mode", (byte) 2);
+            int[] points = new int[(steps.size() + 1) * 4];
+            contact(from, points, 0);
+            for (int i = 0; i < steps.size(); i++) contact(steps.get(i), points, (i + 1) * 4);
+            tag.putIntArray("points", points);
+            tag.putInt("done", index);
+            tag.putIntArray("goal", new int[] {plannedFor.getX(), plannedFor.getY(), plannedFor.getZ()});
+        }
+        return tag;
+    }
+
+    /** The face of a block the mutant stands on or holds on to in this cell. */
+    private void contact(SurfacePlanner.Step step, int[] out, int at) {
+        BlockPos cell = new BlockPos(step.x, step.y, step.z);
+        int x = step.x * 2 + 1, y = step.y * 2, z = step.z * 2 + 1;
+        Direction facing = Direction.UP;
+        if ((flags(cell.below()) & SurfacePlanner.SOLID) == 0) {
+            int height = step.crawl ? 1 : 2;
+            Direction wall = null;
+            int level = 0;
+            for (int h = 0; h < height && wall == null; h++) {
+                for (Direction side : Direction.Plane.HORIZONTAL) {
+                    if ((flags(cell.above(h).relative(side)) & SurfacePlanner.SOLID) != 0) {
+                        wall = side;
+                        level = h;
+                        break;
+                    }
+                }
+            }
+            if (wall != null) {
+                facing = wall.getOpposite();
+                x += wall.getStepX();
+                y += level * 2 + 1;
+                z += wall.getStepZ();
+            } else if ((flags(cell.above(height)) & SurfacePlanner.SOLID) != 0) {
+                facing = Direction.DOWN;
+                y += height * 2;
+            } // otherwise it holds on to an edge: a level square in the cell
+        } else {
+            y += (int) Math.round((spot(step).y - step.y) * 2.0D);
+        }
+        out[at] = x;
+        out[at + 1] = y;
+        out[at + 2] = z;
+        out[at + 3] = facing.get3DDataValue() + (step.crawl ? 8 : 0);
+    }
+
     /** Called every tick while there is an enemy to chase. */
     void tick(LivingEntity target) {
         if (wait > 0) wait--;
@@ -163,13 +228,12 @@ final class PathFollower {
 
         // the way is clear: just run at the enemy, the route and its penalties are not needed
         if (canRun(target)) {
-            if (inReach) {
-                hold();
-                return;
-            }
-            run(target);
+            if (inReach) hold();
+            else run(target);
+            direct = true;
             return;
         }
+        direct = false;
         if (running) {
             stop(); // the straight line is gone: plan a route at once
             wait = 0;
@@ -207,6 +271,7 @@ final class PathFollower {
         // spread the work when there are many mutants
         wait = 10 + mutant.getRandom().nextInt(10);
         if (route == null || route.steps.isEmpty()) return;
+        from = new SurfacePlanner.Step(start.getX(), start.getY(), start.getZ(), mutant.isCrawling(), mutant.isClimbing(), false);
 
         SurfacePlanner.Step first = route.steps.get(0);
         if (first.y != start.getY() || first.crawl) {

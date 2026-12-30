@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="All rights reserved"
+
+[[mods]]
+modId="mutantspath"
+version="1.0.0"
+displayName="Mutants: Paths"
+description="Add-on for Mutants: shows where every mutant is going."
+
+[[dependencies.mutantspath]]
+modId="forge"
+mandatory=true
+versionRange="[47,)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mutantspath]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1,1.21)"
+ordering="NONE"
+side="BOTH"
+
+[[dependencies.mutantspath]]
+modId="mutants"
+mandatory=true
+versionRange="[2.10.0,)"
+ordering="AFTER"
+side="BOTH"
