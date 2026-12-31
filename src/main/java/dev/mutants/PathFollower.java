@@ -24,6 +24,10 @@ final class PathFollower {
     private static final double CLIMB_SPEED = 0.2D;
     private static final double CRAWL_SPEED = 0.14D;
     private static final int BUDGET = 5000;          // cells looked at per planning
+    private static final int PLANS_PER_TICK = 3;     // for all mutants together, so that crowds do not lag
+
+    private static long planTick;
+    private static int plans;
 
     private final MutantEntity mutant;
     private final List<SurfacePlanner.Step> steps = new ArrayList<>();
@@ -40,6 +44,9 @@ final class PathFollower {
     private Vec3 lastRun;      // where it was a tick ago while running
     private int standing;
     private boolean direct;    // the straight line is in use
+    private boolean clearWay;  // last answer of the straight line check
+    private int checkedAt = -100;
+    private int checkedTarget;
     private SurfacePlanner.Step from; // where the current route was planned from
 
     PathFollower(MutantEntity mutant) {
@@ -88,8 +95,14 @@ final class PathFollower {
     private boolean canRun(LivingEntity target) {
         if (noRunning > 0 || mutant.isInWater()) return false;
         if (!mutant.onGround()) return running; // finish a hop or a small drop first
-        return planner(false).straight(mutant.getX(), mutant.getY(), mutant.getZ(),
-                target.getX(), target.getY(), target.getZ(), false);
+        // looked at a few times a second, not every tick
+        if (mutant.tickCount - checkedAt >= 4 || checkedTarget != target.getId()) {
+            checkedAt = mutant.tickCount;
+            checkedTarget = target.getId();
+            clearWay = planner(false).straight(mutant.getX(), mutant.getY(), mutant.getZ(),
+                    target.getX(), target.getY(), target.getZ(), false);
+        }
+        return clearWay;
     }
 
     private void run(LivingEntity target) {
@@ -241,7 +254,7 @@ final class PathFollower {
 
         boolean falling = isActive() && steps.get(index).drop && !mutant.onGround();
         boolean moved = plannedFor != null && plannedFor.distManhattan(goal) >= 2;
-        if (!falling && wait == 0 && (!isActive() || moved || age > 60)) plan(goal);
+        if (!falling && wait == 0 && (!isActive() || moved || age > 60) && myTurn()) plan(goal);
 
         if (inReach) {
             hold(); // close enough to hit
@@ -253,6 +266,15 @@ final class PathFollower {
             return;
         }
         advance();
+    }
+
+    private boolean myTurn() {
+        long now = level().getGameTime();
+        if (now != planTick) {
+            planTick = now;
+            plans = 0;
+        }
+        return plans++ < PLANS_PER_TICK;
     }
 
     private void plan(BlockPos goal) {
